@@ -48,12 +48,6 @@ assert Xtr.shape[1] == 8
 # peek at the first examples to see what the model will see
 for x, y in zip(Xtr[:10], Ytr[:10]):
     print(''.join(itos[ix.item()] for ix in x), '-->', itos[y.item()])
-    
-# a quick lookup table: one row of 10 numbers per character
-C = torch.randn(vocab_size, 10)
-# look up the first 4 examples
-emb = C[Xtr[:4]]
-print(Xtr[:4].shape, '->', emb.shape)
 
 # a class is a blueprint, its name starts with a capital letter
 class Embedding:
@@ -72,6 +66,14 @@ class Embedding:
     def parameters(self):
         return [self.weight]
 
+class FlattenConsecutive:
+    
+    def __init__(self, n):
+        self.n = n
+    
+    def __call__(self, x):
+        B, T, C = x.shape
+        return [B, T/ self.n, C * self.n]
 
 n_embd = 10
 emb_layer = Embedding(vocab_size, n_embd)
