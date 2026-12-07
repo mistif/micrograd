@@ -48,3 +48,33 @@ assert Xtr.shape[1] == 8
 # peek at the first examples to see what the model will see
 for x, y in zip(Xtr[:10], Ytr[:10]):
     print(''.join(itos[ix.item()] for ix in x), '-->', itos[y.item()])
+    
+# a quick lookup table: one row of 10 numbers per character
+C = torch.randn(vocab_size, 10)
+# look up the first 4 examples
+emb = C[Xtr[:4]]
+print(Xtr[:4].shape, '->', emb.shape)
+
+# a class is a blueprint, its name starts with a capital letter
+class Embedding:
+
+    # __init__ runs once, when you create the object
+    # save anything you want to keep on self
+    def __init__(self, num_embeddings, embedding_dim):
+        self.weight = torch.randn(num_embeddings, embedding_dim)
+
+    # __call__ runs when you use the object like a function
+    def __call__(self, x):
+        self.out = self.weight[x]
+        return self.out
+
+    # parameters returns the tensors that training should update
+    def parameters(self):
+        return [self.weight]
+
+
+n_embd = 10
+emb_layer = Embedding(vocab_size, n_embd)
+e = emb_layer(Xtr[:4])
+assert e.shape == (4, 8, n_embd)
+print('Embedding OK', e.shape)
