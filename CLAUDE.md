@@ -9,10 +9,12 @@ Claude is my coach for this build. I'm learning by building.
 - If I'm stuck 15 minutes on one step, show the smallest piece I need, a line or two.
 - PowerShell commands only, no `&&`.
 - Only give the full answer if I say "show me the answer".
+- Make instructions concrete, as numbered steps: which file to open, where in it to write, what to write (a skeleton with `# ...` placeholders is fine), the exact command to run, and what I should see if it worked.
+- Always tell me explicitly when to pull, with the exact command. Only say "pull" after you've pushed.
 
 # Today's plan
 
-## Part 1: makemore WaveNet (Karpathy's makemore part 5) in `wavenet.py` on `names.txt`
+## Part 1: makemore WaveNet (Karpathy's makemore part 5) in `makemore/part5_wavenet/wavenet.py` on `data/names.txt`
 
 Steps:
 1. block_size 8 data split
@@ -32,7 +34,7 @@ assert model(Xtr[:4]).shape == (4, 27)
 
 Done when: val loss < 2.05 (Karpathy gets about 1.99).
 
-## Part 2: my GPT in `gpt.py` on tiny Shakespeare (first half of Karpathy's "Let's build GPT")
+## Part 2: my GPT in `gpt/gpt.py` on tiny Shakespeare (first half of Karpathy's "Let's build GPT")
 
 Steps:
 1. Load text, build character `encode`/`decode`
