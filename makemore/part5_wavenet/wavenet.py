@@ -79,6 +79,25 @@ class FlattenConsecutive:
         self.out = x.view(B, T // self.n, C * self.n)
         return self.out
 
+    def parameters(self):
+        return [self.out]
+        
+class Sequential:
+
+    def __init__(self, layers):
+        self.layers = layers
+
+    def __call__(self, x):
+        
+        for layer in self.layers:
+            x = layer(x)
+        self.out = x
+        return self.out
+
+    def parameters(self):
+        return [p for layer in self.layers for p in layer.parameters()]
+        
+        
 n_embd = 10
 emb_layer = Embedding(vocab_size, n_embd)
 e = emb_layer(Xtr[:4])
@@ -88,3 +107,26 @@ print('Embedding OK', e.shape)
 flat = FlattenConsecutive(2)
 assert flat(e).shape == (4, 4, 2 * n_embd)
 print('FlattenConsecutive OK', flat(e).shape)
+
+
+# --- Sequential tests ---
+model = Sequential([Embedding(vocab_size, n_embd), FlattenConsecutive(2)])
+
+# 1. it keeps the list of layers
+assert len(model.layers) == 2
+
+# 2. calling it runs every layer in order: (4, 8) -> (4, 8, 10) -> (4, 4, 20)
+out = model(Xtr[:4])
+assert out.shape == (4, 4, 2 * n_embd)
+
+# 3. each layer still works on its own (the checks from CLAUDE.md)
+e = model.layers[0](Xtr[:4])
+assert e.shape == (4, 8, n_embd)
+assert model.layers[1](e).shape == (4, 4, 2 * n_embd)
+
+# 4. parameters() joins every layer's list into one flat list
+#    Embedding has 1 tensor (weight), FlattenConsecutive has 0
+assert len(model.parameters()) == 1
+assert model.parameters()[0].shape == (vocab_size, n_embd)
+
+print('Sequential OK', out.shape)
