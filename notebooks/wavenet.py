@@ -73,10 +73,15 @@ class FlattenConsecutive:
     
     def __call__(self, x):
         B, T, C = x.shape
-        return [B, T/ self.n, C * self.n]
+        self.out = x.view[B, T // self.n, C * self.n]
+        return self.out
 
 n_embd = 10
 emb_layer = Embedding(vocab_size, n_embd)
 e = emb_layer(Xtr[:4])
 assert e.shape == (4, 8, n_embd)
 print('Embedding OK', e.shape)
+
+flat = FlattenConsecutive(2)
+assert flat(e).shape == (4, 4, 2 * n_embd)
+print('FlattenConsecutive OK', flat(e).shape)
