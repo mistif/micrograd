@@ -80,7 +80,7 @@ class FlattenConsecutive:
         return self.out
 
     def parameters(self):
-        return [self.out]
+        return []
         
 class Sequential:
 
