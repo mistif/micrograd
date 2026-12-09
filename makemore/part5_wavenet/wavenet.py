@@ -1,10 +1,13 @@
 import random
+from pathlib import Path
 
 import torch
 import torch.nn.functional as F
 
 # read in all the names
-words = open('names.txt', 'r').read().splitlines()
+# the path is built from this file's location, so it works from any folder
+DATA = Path(__file__).resolve().parents[2] / 'data'
+words = open(DATA / 'names.txt', 'r').read().splitlines()
 
 # build the vocabulary of characters and mappings to/from integers
 chars = sorted(list(set(''.join(words))))
