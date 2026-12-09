@@ -76,7 +76,7 @@ class FlattenConsecutive:
     
     def __call__(self, x):
         B, T, C = x.shape
-        self.out = x.view[B, T // self.n, C * self.n]
+        self.out = x.view(B, T // self.n, C * self.n)
         return self.out
 
 n_embd = 10
