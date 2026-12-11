@@ -26,6 +26,7 @@ My path from zero to building neural networks by hand, ahead of building my own 
 | `mnist/mnist_numpy.ipynb` | 784-16-16-10 digit recognizer in pure NumPy: my own forward, backward, softmax and one-hot | Sigmoid 94.3%, ReLU 93.9% |
 | `mnist/mnist_digits.ipynb` | Same net in PyTorch, then bigger experiments | 97.5% (512-512, ReLU) |
 | `makemore/part3_batchnorm/makemore2.ipynb` | MLP with BatchNorm, then a 5-layer net built from my own Linear/BatchNorm1d/Tanh classes, with activation and gradient diagnostics | Val loss 2.106 (1 layer), 2.081 (5 layers) |
+| `makemore/part5_wavenet/wavenet.py` | Hierarchical WaveNet-style model with my own Embedding, FlattenConsecutive and Sequential layers, block_size 8, 76,579 params | Val loss 1.994 (Karpathy: 1.993) |
 | `pytorch_basics/pytorch_basics.ipynb` | PyTorch Learn the Basics tutorial | |
 | `intro/01_first_model`, `intro/02_house_prices` | First models with pandas and scikit-learn | |
 
