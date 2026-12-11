@@ -134,8 +134,12 @@ class BatchNorm1d:
     def __call__(self, x):
         # forward pass
         if self.training:
-            xmean = x.mean(0, keepdim=True)  # batch mean
-            xvar = x.var(0, keepdim=True)    # batch variance
+            if x.ndim == 2:
+                dim = 0
+            if x.ndim == 3:
+                dim = (0, 1)
+            xmean = x.mean(dim, keepdim=True)  # batch mean
+            xvar = x.var(dim, keepdim=True)    # batch variance
         else:
             xmean = self.running_mean
             xvar = self.running_var
@@ -184,6 +188,12 @@ e = model.layers[0](Xtr[:4]); assert e.shape == (4, 8, n_embd)
 assert model.layers[1](e).shape == (4, 4, 2 * n_embd)
 assert model(Xtr[:4]).shape == (4, 27)
 print('Model OK', model(Xtr[:4]).shape)
+
+model(Xtr[:32])
+rm = model.layers[3].running_mean
+print('running mean shape', rm.shape)
+assert rm.numel() == n_hidden
+print('BatchNorm Ok')
 
 # Embedding(vocab_size, n_embd)                     (4, 8)      -> (4, 8, 10)
 # FlattenConsecutive(2)                             (4, 8, 10)  -> (4, 4, 20)
