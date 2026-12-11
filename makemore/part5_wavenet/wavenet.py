@@ -195,6 +195,62 @@ print('running mean shape', rm.shape)
 assert rm.numel() == n_hidden
 print('BatchNorm Ok')
 
+# step 5: training
+max_steps = 200000
+batch_size = 32
+lossi = []
+for i in range(max_steps):
+    # minibatch construct
+    ix = torch.randint(0, Xtr.shape[0], (batch_size,), generator=g)
+    Xb, Yb = Xtr[ix], Ytr[ix]
+
+    # forward pass
+    logits = model(Xb)
+    loss = F.cross_entropy(logits, Yb)
+
+    # backward pass
+    for p in parameters:
+        p.grad = None
+    loss.backward()
+
+    # update: lr 0.1, then 0.01 for the last 50k steps
+    lr = 0.1 if i < 150000 else 0.01
+    for p in parameters:
+        p.data += -p.grad * lr
+
+    # track stats
+    if i % 10000 == 0:
+        print(f'{i:7d}/{max_steps:7d}: {loss.item():.4f}')
+    lossi.append(loss.log10().item())
+    
+    
+# put the BatchNorm layers in eval mode: use running stats, not batch stats
+for layer in model.layers:
+    layer.training = False
+
+@torch.no_grad()
+def split_loss(split):
+    x, y = {'train': (Xtr, Ytr), 'val': (Xdev, Ydev), 'test': (Xte, Yte)}[split]
+    logits = model(x)
+    loss = F.cross_entropy(logits, y)
+    print(split, loss.item())
+
+split_loss('train')
+split_loss('val')
+
+# sample 20 names
+for _ in range(20):
+    out = []
+    context = [0] * block_size
+    while True:
+        logits = model(torch.tensor([context]))
+        probs = F.softmax(logits, dim=1)
+        ix = torch.multinomial(probs, num_samples=1, generator=g).item()
+        context = context[1:] + [ix]
+        out.append(ix)
+        if ix == 0:
+            break
+    print(''.join(itos[i] for i in out))
 # Embedding(vocab_size, n_embd)                     (4, 8)      -> (4, 8, 10)
 # FlattenConsecutive(2)                             (4, 8, 10)  -> (4, 4, 20)
 # Linear(n_embd * 2, n_hidden, bias=False)          (4, 4, 20)  -> (4, 4, 68)
