@@ -77,6 +77,8 @@ class FlattenConsecutive:
     def __call__(self, x):
         B, T, C = x.shape
         self.out = x.view(B, T // self.n, C * self.n)
+        if self.out.shape[1] == 1:
+            self.out = self.out.squeeze(1)
         return self.out
 
     def parameters(self):
@@ -97,36 +99,100 @@ class Sequential:
     def parameters(self):
         return [p for layer in self.layers for p in layer.parameters()]
         
-        
-n_embd = 10
-emb_layer = Embedding(vocab_size, n_embd)
-e = emb_layer(Xtr[:4])
-assert e.shape == (4, 8, n_embd)
-print('Embedding OK', e.shape)
+g = torch.Generator().manual_seed(42)  # makes the random weights the same every run
 
-flat = FlattenConsecutive(2)
-assert flat(e).shape == (4, 4, 2 * n_embd)
-print('FlattenConsecutive OK', flat(e).shape)
+class Linear:
+
+    def __init__(self, fan_in, fan_out, bias=True):
+        # divide by sqrt(fan_in) so the output has roughly the same std as the input
+        self.weight = torch.randn((fan_in, fan_out), generator=g) / fan_in**0.5
+        self.bias = torch.zeros(fan_out) if bias else None
+
+    def __call__(self, x):
+        self.out = x @ self.weight
+        if self.bias is not None:
+            self.out += self.bias
+        return self.out
+
+    def parameters(self):
+        return [self.weight] + ([] if self.bias is None else [self.bias])
 
 
-# --- Sequential tests ---
-model = Sequential([Embedding(vocab_size, n_embd), FlattenConsecutive(2)])
+class BatchNorm1d:
 
-# 1. it keeps the list of layers
-assert len(model.layers) == 2
+    def __init__(self, dim, eps=1e-5, momentum=0.1):
+        self.eps = eps            # avoids dividing by zero
+        self.momentum = momentum  # how fast the running stats follow each batch
+        self.training = True      # batch stats when training, running stats when not
+        # parameters (trained with backprop)
+        self.gamma = torch.ones(dim)
+        self.beta = torch.zeros(dim)
+        # buffers (updated with a running average, not backprop)
+        self.running_mean = torch.zeros(dim)
+        self.running_var = torch.ones(dim)
 
-# 2. calling it runs every layer in order: (4, 8) -> (4, 8, 10) -> (4, 4, 20)
-out = model(Xtr[:4])
-assert out.shape == (4, 4, 2 * n_embd)
+    def __call__(self, x):
+        # forward pass
+        if self.training:
+            xmean = x.mean(0, keepdim=True)  # batch mean
+            xvar = x.var(0, keepdim=True)    # batch variance
+        else:
+            xmean = self.running_mean
+            xvar = self.running_var
+        xhat = (x - xmean) / torch.sqrt(xvar + self.eps)  # normalize to unit variance
+        self.out = self.gamma * xhat + self.beta
+        # update the buffers
+        if self.training:
+            with torch.no_grad():
+                self.running_mean = (1 - self.momentum) * self.running_mean + self.momentum * xmean
+                self.running_var = (1 - self.momentum) * self.running_var + self.momentum * xvar
+        return self.out
 
-# 3. each layer still works on its own (the checks from CLAUDE.md)
-e = model.layers[0](Xtr[:4])
-assert e.shape == (4, 8, n_embd)
+    def parameters(self):
+        return [self.gamma, self.beta]
+
+
+class Tanh:
+
+    def __call__(self, x):
+        self.out = torch.tanh(x)
+        return self.out
+
+    def parameters(self):
+        return []
+
+n_embd = 24     # Karpathy's sizes for this model
+n_hidden = 128
+model = Sequential([
+    Embedding(vocab_size, n_embd),
+    FlattenConsecutive(2), Linear(n_embd * 2, n_hidden, bias=False), BatchNorm1d(n_hidden), Tanh(),
+    # ... block 2
+    # ... block 3
+    Linear(n_hidden, vocab_size),
+])
+
+with torch.no_grad():
+    model.layers[-1].weight *= 0.1  # less confident at the start, so the first loss is near 3.30
+
+parameters = model.parameters()
+print(sum(p.nelement() for p in parameters))  # number of parameters
+for p in parameters:
+    p.requires_grad = True
+
+# step 3 checks
+e = model.layers[0](Xtr[:4]); assert e.shape == (4, 8, n_embd)
 assert model.layers[1](e).shape == (4, 4, 2 * n_embd)
+assert model(Xtr[:4]).shape == (4, 27)
+print('Model OK', model(Xtr[:4]).shape)
 
-# 4. parameters() joins every layer's list into one flat list
-#    Embedding has 1 tensor (weight), FlattenConsecutive has 0
-assert len(model.parameters()) == 1
-assert model.parameters()[0].shape == (vocab_size, n_embd)
-
-print('Sequential OK', out.shape)
+# Embedding(vocab_size, n_embd)                     (4, 8)      -> (4, 8, 10)
+# FlattenConsecutive(2)                             (4, 8, 10)  -> (4, 4, 20)
+# Linear(n_embd * 2, n_hidden, bias=False)          (4, 4, 20)  -> (4, 4, 68)
+# BatchNorm1d(n_hidden), Tanh()                     (4, 4, 68)  -> (4, 4,68)
+# FlattenConsecutive(2)                             (4, 4, 68) -> (4, 2, 136)
+# Linear(n_hidden * 2, n_hidden, bias=False)        (4, 2, 136) -> (4, 2, 68)
+# BatchNorm1d(n_hidden), Tanh()                     ..
+# FlattenConsecutive(2)                             (4, 2, 68) -> (4, 1, 136)
+# Linear(n_hidden * 2, n_hidden, bias=False)        (4, 1, 136) -> (4 , 1, 68)
+# BatchNorm1d(n_hidden), Tanh()                     ...
+# Linear(n_hidden, vocab_size)                      (4, 1, 68) -> (4, 1, 68)
