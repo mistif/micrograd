@@ -138,3 +138,43 @@ a, b = head(x), head(x2)
 assert torch.allclose(a[:, :5], b[:, :5])      # positions 0-4: unchanged
 assert not torch.allclose(a[:, 5:], b[:, 5:])  # positions 5-7: changed
 print('Causal OK: the future does not leak into the past')
+
+# chunk A: training
+batch_size = 32     # bigger batches for training (the checks above used 4)
+max_iters = 10000
+eval_interval = 1000
+eval_iters = 200
+learning_rate = 1e-3
+
+@torch.no_grad()
+def estimate_loss(model):
+    out = {}
+    model.eval()
+    for split in ['train', 'val']:
+        losses = torch.zeros(eval_iters)
+        for k in range(eval_iters):
+            X, Y = get_batch(split)
+            logits, loss = model(X, Y)
+            losses[k] = loss.item()
+        out[split] = losses.mean()
+    model.train()
+    return out
+
+torch.manual_seed(1337)
+m = BigramLanguageModel(vocab_size)
+optimizer = torch.optim.AdamW(m.parameters(), lr=learning_rate)
+
+for it in range(max_iters):
+    if it % eval_interval == 0 or it == max_iters - 1:
+        losses = estimate_loss(m)
+        print(f"step {it}: train {losses['train']:.4f}, val {losses['val']:.4f}")
+
+    xb, yb = get_batch('train')
+    logits, loss = m(xb, yb)
+    optimizer.zero_grad(set_to_none=True)  # replaces: for p in parameters: p.grad = None
+    loss.backward()
+    optimizer.step()                       # replaces: p.data += -lr * p.grad
+
+# sample 300 characters from the trained bigram
+idx = torch.zeros((1, 1), dtype=torch.long)
+print(decode(m.generate(idx, max_new_tokens=300)[0].tolist()))
