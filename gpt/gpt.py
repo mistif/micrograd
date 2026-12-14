@@ -141,7 +141,7 @@ print('Causal OK: the future does not leak into the past')
 
 # chunk A: training
 batch_size = 32     # bigger batches for training (the checks above used 4)
-max_iters = 10000
+max_iters = 1000
 eval_interval = 1000
 eval_iters = 200
 learning_rate = 1e-3
@@ -178,3 +178,41 @@ for it in range(max_iters):
 # sample 300 characters from the trained bigram
 idx = torch.zeros((1, 1), dtype=torch.long)
 print(decode(m.generate(idx, max_new_tokens=300)[0].tolist()))
+
+# chunk B: a model with self-attention
+class GPTLanguageModel(nn.Module):
+
+    def __init__(self):
+        super().__init__()
+        self.token_embedding_table = nn.Embedding(vocab_size, n_embd)
+        self.position_embedding_table = nn.Embedding(block_size, n_embd)
+        self.sa_head = Head(n_embd)               # one head, head_size = n_embd
+        self.lm_head = nn.Linear(n_embd, vocab_size)
+
+    def forward(self, idx, targets=None):
+        B, T = idx.shape
+        tok_emb = self.token_embedding_table(idx)
+        pos_emb = self.position_embedding_table(torch.arange(T))  # (T, n_embd)
+        x = tok_emb + pos_emb
+        x =  self.sa_head(x)
+        logits = self.lm_head(x) # ... run x through lm_head: (B, T, vocab_size)
+
+        if targets is None:
+            loss = None
+        else:
+            B, T, C = logits.shape
+            logits = logits.view(B * T, C)
+            targets = targets.view(B * T)
+            loss = F.cross_entropy(logits, targets)
+        return logits, loss
+
+    def generate(self, idx, max_new_tokens):
+        for _ in range(max_new_tokens):
+            # crop to the last block_size characters: the position table only has 8 rows
+            idx_cond = idx[:, -block_size:]
+            logits, loss = self(idx_cond)
+            logits = logits[:, -1, :]
+            probs = F.softmax(logits, dim=-1)
+            idx_next = torch.multinomial(probs, num_samples=1)
+            idx = torch.cat((idx, idx_next), dim=1)
+        return idx
