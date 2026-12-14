@@ -96,3 +96,45 @@ print('loss', loss.item(), '(expect about 4.17 = -ln(1/65))')
 # generate 100 characters, starting from a newline (index 0)
 idx = torch.zeros((1, 1), dtype=torch.long)
 print(decode(m.generate(idx, max_new_tokens=100)[0].tolist()))
+
+# step 5: one head of self-attention
+n_embd = 32
+
+class Head(nn.Module):
+
+    def __init__(self, head_size):
+        super().__init__()
+        self.key = nn.Linear(n_embd, head_size, bias=False)    # "what I contain"
+        self.query = nn.Linear(n_embd, head_size, bias=False)  # "what I'm looking for"
+        self.value = nn.Linear(n_embd, head_size, bias=False)  # "what I'll pass on"
+        # lower-triangular matrix of ones: position t may only see positions 0..t
+        self.register_buffer('tril', torch.tril(torch.ones(block_size, block_size)))
+        self.head_size = head_size
+
+    def forward(self, x):
+        B, T, C = x.shape
+        k = self.key(x)    # (B, T, head_size)
+        q = self.query(x)  # (B, T, head_size)
+        # attention scores: how much each position matches every other position
+        wei = q @ k.transpose(-2, -1) * self.head_size ** -0.5 # 
+        # the future must not leak in: set scores above the diagonal to -inf
+        wei = wei.masked_fill(self.tril[:T, :T] == 0, float('-inf'))
+        wei = F.softmax(wei, dim=-1)
+        v = self.value(x)
+        out = wei @ v      # (B, T, T) @ (B, T, head_size) -> (B, T, head_size)
+        return out
+    
+# step 5 check 1: shape
+torch.manual_seed(1337)
+head = Head(16)
+x = torch.randn(4, 8, 32)
+assert head(x).shape == (4, 8, 16)
+print('Head shape OK', head(x).shape)
+
+# step 5 check 2 (the "done" check): changing position 5 must not change outputs before position 5
+x2 = x.clone()
+x2[:, 5, :] = torch.randn(4, 32)  # change only position 5
+a, b = head(x), head(x2)
+assert torch.allclose(a[:, :5], b[:, :5])      # positions 0-4: unchanged
+assert not torch.allclose(a[:, 5:], b[:, 5:])  # positions 5-7: changed
+print('Causal OK: the future does not leak into the past')
